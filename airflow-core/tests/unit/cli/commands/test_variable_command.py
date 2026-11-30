@@ -385,6 +385,14 @@ class TestCliVariables:
         """Test variables_export command"""
         variable_command.variables_export(self.parser.parse_args(["variables", "export", os.devnull]))
 
+    def test_variables_export_to_stdout(self):
+        variable_command.variables_set(self.parser.parse_args(["variables", "set", "k", "v"]))
+        with redirect_stdout(StringIO()) as stdout_io, redirect_stderr(StringIO()) as stderr_io:
+            variable_command.variables_export(self.parser.parse_args(["variables", "export", "-"]))
+            exported = stdout_io.getvalue()
+        assert json.loads(exported) == {"k": "v"}
+        assert "1 Variables successfully exported." in stderr_io.getvalue()
+
     @pytest.mark.parametrize(
         ("stored_value", "expected_export"),
         [

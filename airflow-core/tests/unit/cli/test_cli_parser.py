@@ -433,6 +433,15 @@ class TestCli:
                 # Auth manager is not in the without_check, no warning
                 mock_import_string.assert_not_called()
 
+    def test_no_arg_uses_argparse_filetype(self):
+        """argparse.FileType warns when it is created on Python 3.14+, and cli_config is imported by every command."""
+        file_type_args = [
+            name
+            for name, value in vars(cli_config).items()
+            if isinstance(value, cli_config.Arg) and isinstance(value.kwargs.get("type"), argparse.FileType)
+        ]
+        assert file_type_args == []
+
     def test_falsy_default_value(self):
         arg = cli_config.Arg(("--test",), default=0, type=int)
         parser = argparse.ArgumentParser()
