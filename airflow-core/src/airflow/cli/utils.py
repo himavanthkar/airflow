@@ -20,8 +20,9 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from collections.abc import Callable
-from typing import TYPE_CHECKING, TypeVar
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, TextIO, TypeVar
 
 from airflow._shared.configuration.parser import CUSTOM_BACKEND_CONFIG_KEYS
 from airflow.configuration import conf
@@ -75,12 +76,25 @@ def is_stdout(fileio: IOBase) -> bool:
     """
     Check whether a file IO is stdout.
 
-    The intended use case for this helper is to check whether an argument parsed
-    with argparse.FileType points to stdout (by setting the path to ``-``). This
-    is why there is no equivalent for stderr; argparse does not allow using it.
-
+    The intended use case for this helper is to check whether a file opened with
+    :func:`open_output_file` points to stdout (by setting the path to ``-``).
     """
     return fileio is sys.stdout
+
+
+@contextmanager
+def open_output_file(path: str) -> Iterator[TextIO]:
+    """
+    Open a CLI output file for writing, treating ``-`` as stdout.
+
+    This replaces ``argparse.FileType("w")``, which is deprecated since Python 3.14.
+    Stdout is yielded as is and not closed on exit.
+    """
+    if path == "-":
+        yield sys.stdout
+        return
+    with open(path, "w", encoding="UTF-8") as file:
+        yield file
 
 
 def redirect_stdout_log_handlers_to_stderr() -> None:

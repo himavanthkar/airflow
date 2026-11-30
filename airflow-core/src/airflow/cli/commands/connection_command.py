@@ -36,6 +36,7 @@ from airflow.cli.utils import (
     deprecated_for_airflowctl,
     get_hidden_entries_warning,
     is_stdout,
+    open_output_file,
     print_export_output,
 )
 from airflow.configuration import conf
@@ -263,13 +264,13 @@ def connections_export(args):
     if args.format or args.file_format:
         provided_file_format = f".{(args.format or args.file_format).lower()}"
 
-    with args.file as f:
+    with open_output_file(args.file) as f:
         if is_stdout(f):
             filetype = provided_file_format or default_format
         elif provided_file_format:
             filetype = provided_file_format
         else:
-            filetype = Path(args.file.name).suffix.lower()
+            filetype = Path(args.file).suffix.lower()
             if filetype not in file_formats:
                 raise SystemExit(
                     f"Unsupported file format. The file must have the extension {', '.join(file_formats)}."

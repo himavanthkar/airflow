@@ -30,6 +30,7 @@ from airflow.cli.utils import (
     SENSITIVE_PLACEHOLDER,
     deprecated_for_airflowctl,
     get_hidden_entries_warning,
+    open_output_file,
     print_export_output,
 )
 from airflow.exceptions import (
@@ -210,6 +211,6 @@ def variables_export(args):
             else:
                 var_dict[var.key] = val
 
-    with args.file as varfile:
+    with open_output_file(args.file) as varfile:
         json.dump(var_dict, varfile, sort_keys=True, indent=4)
         print_export_output("Variables", var_dict, varfile)
