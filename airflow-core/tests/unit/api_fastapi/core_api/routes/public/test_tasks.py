@@ -593,6 +593,28 @@ class TestGetTasks(TestTaskEndpoint):
         # All start_dates are None for unscheduled tasks; verify they sort without error
         assert all(t["start_date"] is None for t in tasks)
 
+    @pytest.mark.parametrize(
+        ("order_by", "expected_weight_rules"),
+        [
+            ("weight_rule", ["absolute", "downstream"]),
+            ("-weight_rule", ["downstream", "absolute"]),
+        ],
+    )
+    def test_should_respond_200_order_by_mixed_weight_rules(
+        self, test_client, order_by, expected_weight_rules
+    ):
+        """Sorting tasks that use different weight rules should not fail (issue #78209)."""
+        dag_id = "test_mixed_weight_rule_dag"
+        with DAG(dag_id, schedule=None, start_date=self.task1_start_date) as dag:
+            EmptyOperator(task_id="a")
+            EmptyOperator(task_id="b", weight_rule="absolute")
+        sync_dag_to_db(dag)
+
+        response = test_client.get(f"{self.api_prefix}/{dag_id}/tasks", params={"order_by": order_by})
+
+        assert response.status_code == 200
+        assert [task["weight_rule"] for task in response.json()["tasks"]] == expected_weight_rules
+
     def test_should_respond_404(self, test_client):
         dag_id = "xxxx_not_existing"
         response = test_client.get(f"{self.api_prefix}/{dag_id}/tasks")
