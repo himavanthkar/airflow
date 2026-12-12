@@ -3719,6 +3719,54 @@ class TestTriggerRunner:
             "name": "mock_name",
         } in cap_structlog
 
+    def test_run_trigger_calls_on_kill_for_user_action_after_timeout(self, session, cap_structlog) -> None:
+        """A user action after the trigger's deadline still runs on_kill() (#78831)."""
+        trigger_runner = TriggerRunner()
+        trigger_runner.triggers = {
+            1: {"task": MagicMock(spec=asyncio.Task), "is_watcher": False, "name": "mock_name", "events": 0}
+        }
+        mock_trigger = MagicMock(spec=BaseTrigger)
+        mock_trigger.run.side_effect = asyncio.CancelledError(_USER_ACTION_CANCEL_MSG)
+        mock_trigger.task_instance = MagicMock()
+        mock_trigger.task_instance.map_index = -1
+        mock_trigger.on_kill = AsyncMock()
+
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(
+                trigger_runner.run_trigger(
+                    1, mock_trigger, timeout_after=timezone.utcnow() - datetime.timedelta(seconds=1)
+                )
+            )
+
+        mock_trigger.on_kill.assert_awaited_once()
+        assert {"event": "Trigger cancelled due to timeout", "log_level": "error"} not in cap_structlog
+
+    def test_run_trigger_reports_reassignment_after_timeout(self, session, cap_structlog) -> None:
+        """A trigger reassigned after its deadline is logged as a reassignment, not a timeout (#78831)."""
+        trigger_runner = TriggerRunner()
+        trigger_runner.triggers = {
+            1: {"task": MagicMock(spec=asyncio.Task), "is_watcher": False, "name": "mock_name", "events": 0}
+        }
+        mock_trigger = MagicMock(spec=BaseTrigger)
+        mock_trigger.run.side_effect = asyncio.CancelledError(_REASSIGNED_CANCEL_MSG)
+        mock_trigger.task_instance = MagicMock()
+        mock_trigger.task_instance.map_index = -1
+        mock_trigger.on_kill = AsyncMock()
+
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(
+                trigger_runner.run_trigger(
+                    1, mock_trigger, timeout_after=timezone.utcnow() - datetime.timedelta(seconds=1)
+                )
+            )
+
+        mock_trigger.on_kill.assert_not_called()
+        assert {
+            "event": "Trigger reassigned to another triggerer, dropping it without on_kill",
+            "log_level": "info",
+            "name": "mock_name",
+        } in cap_structlog
+
     @pytest.mark.asyncio
     async def test_cancel_triggers_uses_distinct_messages_for_user_action_and_reassignment(self) -> None:
         trigger_runner = TriggerRunner()
