@@ -6255,6 +6255,27 @@ async def test_all_send_paths_concurrent(decoder_pair):
 
 
 @pytest.mark.asyncio
+@pytest.mark.execution_timeout(15)
+@pytest.mark.parametrize("lookup", ["connection", "variable"])
+async def test_sync_lookup_without_portal_reports_the_setting(decoder_pair, lookup):
+    """
+    A sync Connection.get / Variable.get from a trigger's async run() with no greenback
+    portal (AIRFLOW_DISABLE_GREENBACK_PORTAL set) must surface the decoder's error that
+    names the setting, not report the connection or variable as missing.
+    """
+    from airflow.sdk import Connection, Variable
+
+    decoder, _ = decoder_pair
+    assert not greenback.has_portal()
+    with mock.patch("airflow.sdk.execution_time.task_runner.SUPERVISOR_COMMS", decoder, create=True):
+        with pytest.raises(RuntimeError, match="AIRFLOW_DISABLE_GREENBACK_PORTAL"):
+            if lookup == "connection":
+                Connection.get("my_conn")
+            else:
+                Variable.get("my_var")
+
+
+@pytest.mark.asyncio
 async def test_connection_close_cancels_pending(decoder_pair):
     """When the connection closes while asend() is awaiting, the future is cancelled."""
     decoder, server_sock = decoder_pair
